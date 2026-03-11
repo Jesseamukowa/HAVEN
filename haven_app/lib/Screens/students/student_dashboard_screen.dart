@@ -18,31 +18,28 @@ class StudentDashboard extends StatefulWidget {
 class _StudentDashboardState extends State<StudentDashboard> {
   int _currentIndex = 0;
 
-  late final List<Widget> _screens;
-
-  @override
-  void initState() {
-    super.initState();
-    _screens = [
-      StudentHomeScreen(user: widget.user),
-      const ChatroomScreen(),
-      StudentSessionsScreen(user: widget.user),
-      StudentProfileScreen(user: widget.user),
-    ];
-  }
+  // REMOVED: late final List<Widget> _screens and initState
 
   @override
   Widget build(BuildContext context) {
+    // We define the list here so it always uses the LATEST widget.user details
+    final List<Widget> screens = [
+      StudentHomeScreen(user: widget.user),
+      StudentCommunityScreen(user: widget.user),
+      StudentSessionsScreen(user: widget.user),
+      StudentProfileScreen(user: widget.user),
+    ];
+
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
-        children: _screens,
+        children: screens, // Now uses the fresh list
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.1),
+              color: Colors.black.withOpacity(0.1),
               blurRadius: 10,
               offset: const Offset(0, -5),
             ),

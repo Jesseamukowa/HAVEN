@@ -4,99 +4,85 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../models/user_model.dart';
 
 class AuthService {
-  final String _baseUrl = 'http://10.0.2.2:8000';
+  // Update this to your CURRENT Hotspot IP (e.g., 192.168.43.x)
+  final String _baseUrl = 'http://192.168.100.5:8000';
   final _storage = const FlutterSecureStorage();
 
-  // FIX 1: Add the authStateChanges stream for AuthWrapper
-  // This allows the app to "listen" for login/logout events
-  Stream<String?> get authStateChanges async* {
-    String? token = await _storage.read(key: 'jwt_token');
-    yield token;
-  }
-
-  Future<bool> get isLoggedIn async {
-    String? token = await _storage.read(key: 'jwt_token');
-    return token != null;
-  }
-
+  // --- SIGN UP ---
   Future<String?> signUpWithEmail({
     required String email,
     required String password,
     required String fullName,
     required UserRole role,
+    // ADD THESE NEW REQUIRED PARAMETERS
     required String collegeName,
     String? department,
-    String? specialization,
     int? yearOfStudy,
+    String? specialization,
   }) async {
     try {
       final response = await client.post(
-        Uri.parse('$_baseUrl/auth/signup'),
+        Uri.parse('$_baseUrl/register'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
           'email': email,
           'password': password,
           'full_name': fullName,
-          'role': role.name,
-          'college_name': collegeName,
+          'role': role.name.toLowerCase(), // 'student' or 'counsellor'
+          'college_name': collegeName,     // MUST match FastAPI 'college_name'
           'department': department,
+          'year_of_study': yearOfStudy,   // Sent as an actual INT, not String
           'specialization': specialization,
-          'year_of_study': yearOfStudy,
         }),
       );
 
-      if (response.statusCode == 201 || response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['id'].toString();
+      if (response.statusCode == 200) {
+        return "success";
       } else {
-        throw Exception(jsonDecode(response.body)['detail'] ?? 'Sign up failed');
+        // This will now show you the EXACT field that failed (e.g., "college_name missing")
+        final error = jsonDecode(response.body);
+        String details = "";
+        if (error['detail'] is List) {
+          details = (error['detail'] as List).map((e) => e['msg']).join(", ");
+        } else {
+          details = error['detail'] ?? 'Sign up failed';
+        }
+        throw Exception(details);
       }
     } catch (e) {
-      throw Exception('Sign up failed: $e');
+      throw Exception('Connection Error: $e');
     }
   }
 
-  Future<String?> signInWithEmail({required String email, required String password}) async {
+  // --- SIGN IN ---
+  Future<Map<String, dynamic>?> signInWithEmail({
+    required String email,
+    required String password
+  }) async {
     try {
       final response = await client.post(
-        Uri.parse('$_baseUrl/auth/login'),
+        Uri.parse('$_baseUrl/login'),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'email': email, 'password': password}),
+        body: jsonEncode({
+          'email': email,
+          'password': password
+        }),
       );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         await _storage.write(key: 'jwt_token', value: data['access_token']);
-        return data['user_id'].toString();
+        return data;
       } else {
-        throw Exception(jsonDecode(response.body)['detail'] ?? 'Invalid credentials');
+        throw Exception('Invalid email or password');
       }
     } catch (e) {
       throw Exception('Login failed: $e');
     }
   }
 
-  // FIX 2: Add the resetPassword method required by login.dart
-  Future<void> resetPassword(String email) async {
-    try {
-      final response = await client.post(
-        Uri.parse('$_baseUrl/auth/reset-password'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'email': email}),
-      );
-      if (response.statusCode != 200) {
-        throw Exception(jsonDecode(response.body)['detail'] ?? 'Reset failed');
-      }
-    } catch (e) {
-      throw Exception('Error resetting password: $e');
-    }
-  }
-
-  Future<void> signOut() async {
-    await _storage.delete(key: 'jwt_token');
-  }
-
-  Future<UserModel?> getUserData(String uid) async {
+  // --- FETCH CURRENT USER ---
+  Future<UserModel?> getUserData() async {
     try {
       String? token = await _storage.read(key: 'jwt_token');
       if (token == null) return null;
@@ -114,7 +100,11 @@ class AuthService {
       }
       return null;
     } catch (e) {
-      throw Exception('Error fetching user data: $e');
+      return null;
     }
+  }
+
+  Future<void> signOut() async {
+    await _storage.delete(key: 'jwt_token');
   }
 }

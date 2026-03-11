@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 import 'Screens/auth_wrapper.dart';
+import 'Screens/students/student_dashboard_screen.dart';
+import 'Screens/counsellor/counsellor_dashboard.dart';
+import 'Screens/auth/login.dart';
+import 'models/user_model.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-
-  // Initialize Firebase and catch errors
   runApp(const HavenApp());
 }
 
@@ -26,10 +28,19 @@ class HavenApp extends StatelessWidget {
         title: 'Haven',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        // Wrap AuthWrapper with a Scaffold to ensure it has a visible UI
-        home: const Scaffold(
-          body: AuthWrapper(),
-        ),
+
+        // AuthWrapper handles the logic of which screen to show first
+        home: const AuthWrapper(),
+
+        routes: {
+          '/login': (context) => const LoginScreen(),
+          '/home': (context) => StudentDashboard(
+            user: UserModel.empty(),
+          ),
+          '/counsellor_home': (context) => CounsellorDashboard(
+            user: UserModel.empty(),
+          ),
+        },
       ),
     );
   }

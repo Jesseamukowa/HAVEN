@@ -1,11 +1,11 @@
-// 1. REMOVED: import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 
-enum UserRole { student, counselor }
+enum UserRole { student, counsellor }
 
 enum UserStatus { online, offline, busy, away }
 
 class UserModel {
-  final String uid; // This will map to your PostgreSQL ID (String or Int)
+  final String uid; // This maps to the UUID 'id' in your database
   final String email;
   final String fullName;
   final UserRole role;
@@ -41,12 +41,25 @@ class UserModel {
     this.yearOfStudy,
   });
 
-  // Convert UserModel to Map (For sending data TO FastAPI)
+  factory UserModel.empty() {
+    return UserModel(
+      uid: '',
+      email: '',
+      fullName: '',
+      role: UserRole.student,
+      collegeName: '',
+      createdAt: DateTime.now(),
+      lastSeen: DateTime.now(),
+      status: UserStatus.offline,
+    );
+  }
+
+  // Convert to Map for sending to FastAPI
   Map<String, dynamic> toMap() {
     return {
-      'uid': uid,
+      'id': uid, // Backend expects 'id'
       'email': email,
-      'full_name': fullName, // Snake_case is standard for Python/FastAPI
+      'full_name': fullName,
       'role': role.name,
       'profile_image_url': profileImageUrl,
       'college_name': collegeName,
@@ -55,7 +68,7 @@ class UserModel {
       'bio': bio,
       'phone': phone,
       'status': status.name,
-      'created_at': createdAt.toIso8601String(), // Send as String
+      'created_at': createdAt.toIso8601String(),
       'last_seen': lastSeen.toIso8601String(),
       'expertise': expertise,
       'is_verified': isVerified,
@@ -63,10 +76,10 @@ class UserModel {
     };
   }
 
-  // Create UserModel from Map (For receiving data FROM FastAPI)
+  // Create from Map (Receiving from FastAPI)
   factory UserModel.fromMap(Map<String, dynamic> map) {
     return UserModel(
-      // FastAPI might return 'id' instead of 'uid', ensure this matches your Python model
+      // CRITICAL: FastAPI returns the UUID as 'id'
       uid: (map['id'] ?? map['uid'] ?? '').toString(),
       email: map['email'] ?? '',
       fullName: map['full_name'] ?? map['fullName'] ?? '',
@@ -92,12 +105,10 @@ class UserModel {
     );
   }
 
-  // Updated parsing to handle standard JSON ISO strings from Python
   static DateTime _parseDateTime(dynamic value) {
     if (value is String) {
       return DateTime.tryParse(value) ?? DateTime.now();
     } else if (value is int) {
-      // Handles Unix timestamps if your FastAPI sends them
       return DateTime.fromMillisecondsSinceEpoch(value);
     } else {
       return DateTime.now();
@@ -143,5 +154,5 @@ class UserModel {
   }
 
   bool get isStudent => role == UserRole.student;
-  bool get isCounselor => role == UserRole.counselor;
+  bool get isCounsellor => role == UserRole.counsellor;
 }

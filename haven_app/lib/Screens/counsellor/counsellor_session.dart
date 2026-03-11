@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:haven_app/models/user_model.dart';
-// import 'package:cloud_firestore/cloud_firestore.dart'; // If using Firebase
-// import 'package:http/http.dart' as http; // If using PostgreSQL API
+import '../../theme/app_theme.dart';
 
 class SessionsScreen extends StatefulWidget {
   final UserModel user;
@@ -12,29 +14,55 @@ class SessionsScreen extends StatefulWidget {
 }
 
 class _SessionsScreenState extends State<SessionsScreen> {
-  // Mock Data - In a real app, this would be a FutureBuilder or StreamBuilder
-  final List<Map<String, dynamic>> sessions = [
-    {
-      "studentName": "Alex Otieno",
-      "studentId": "STU101",
-      "time": "10:30 AM",
-      "date": "Today",
-      "type": "Video Call",
-      "concern": "Academic Stress",
-      "urgency": "High",
-      "image": "https://ui-avatars.com/api/?name=Alex+Otieno&background=random",
-    },
-    {
-      "studentName": "Mercy Chep",
-      "studentId": "STU204",
-      "time": "02:15 PM",
-      "date": "Today",
-      "type": "Chat Only",
-      "concern": "Social Anxiety",
-      "urgency": "Medium",
-      "image": "https://ui-avatars.com/api/?name=Mercy+Chep&background=random",
-    },
-  ];
+  final storage = const FlutterSecureStorage();
+
+  // --- API LOGIC ---
+
+  Future<List<dynamic>> fetchApprovedSessions() async {
+    try {
+      String? token = await storage.read(key: 'jwt_token');
+      // Fetches sessions where status is 'approved'
+      final response = await http.get(
+        Uri.parse('http://192.168.100.5:8000/sessions/approved'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else {
+        return [];
+      }
+    } catch (e) {
+      debugPrint("Error: $e");
+      return [];
+    }
+  }
+
+  Future<void> _completeSession(String sessionId) async {
+    try {
+      String? token = await storage.read(key: 'jwt_token');
+      final response = await http.patch(
+        Uri.parse('http://192.168.100.5:8000/sessions/update-status'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'session_id': sessionId,
+          'status': 'completed',
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        setState(() {}); // Refresh list
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Session marked as completed")),
+        );
+      }
+    } catch (e) {
+      debugPrint(e.toString());
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,12 +70,27 @@ class _SessionsScreenState extends State<SessionsScreen> {
       children: [
         _buildSessionHeader(),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            itemCount: sessions.length,
-            itemBuilder: (context, index) {
-              final session = sessions[index];
-              return _sessionCard(session);
+          child: FutureBuilder<List<dynamic>>(
+            future: fetchApprovedSessions(),
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator(color: Colors.white));
+              }
+              if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                return _buildEmptyState();
+              }
+
+              return RefreshIndicator(
+                onRefresh: () async => setState(() {}),
+                child: ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  itemCount: snapshot.data!.length,
+                  itemBuilder: (context, index) {
+                    final session = snapshot.data![index];
+                    return _sessionCard(session);
+                  },
+                ),
+              );
             },
           ),
         ),
@@ -55,120 +98,110 @@ class _SessionsScreenState extends State<SessionsScreen> {
     );
   }
 
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.event_busy_rounded, size: 64, color: Colors.white.withOpacity(0.5)),
+          const SizedBox(height: 16),
+          const Text("No active sessions scheduled", style: TextStyle(color: Colors.white70, fontSize: 16)),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSessionHeader() {
     return Container(
       padding: const EdgeInsets.all(20),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Active Sessions",
-                style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
-              ),
-              Text(
-                "Manage your daily appointments",
-                style: TextStyle(color: Colors.white70, fontSize: 14),
-              ),
-            ],
+          Text(
+            "Confirmed Sessions",
+            style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.bold),
           ),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.filter_list, color: Colors.white),
-          )
+          Text(
+            "These are your approved appointments for today.",
+            style: TextStyle(color: Colors.white70, fontSize: 14),
+          ),
         ],
       ),
     );
   }
 
   Widget _sessionCard(Map<String, dynamic> session) {
-    Color urgencyColor = session['urgency'] == "High" ? Colors.redAccent : Colors.orangeAccent;
-
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          )
-        ],
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10, offset: const Offset(0, 4))],
       ),
       child: Column(
         children: [
           ListTile(
-            contentPadding: const EdgeInsets.all(15),
-            leading: CircleAvatar(
-              radius: 25,
-              backgroundImage: NetworkImage(session['image']),
+            contentPadding: const EdgeInsets.all(20),
+            leading: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: const BoxDecoration(color: Color(0xFF0047AB), shape: BoxShape.circle),
+              child: CircleAvatar(
+                radius: 28,
+                backgroundColor: Colors.white,
+                child: Text(session['student_name'][0],
+                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0047AB))),
+              ),
             ),
             title: Text(
-              session['studentName'],
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Color(0xFF002366)),
+              session['student_name'],
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18, color: Color(0xFF002366)),
             ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SizedBox(height: 4),
-                Text("Concern: ${session['concern']}"),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.grey[100], borderRadius: BorderRadius.circular(8)),
+                  child: Text("Reason: ${session['note'] ?? 'General Consultation'}",
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
+                ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
-                    Icon(Icons.access_time, size: 14, color: Colors.grey[600]),
-                    const SizedBox(width: 4),
-                    Text("${session['time']} | ${session['type']}", style: TextStyle(color: Colors.grey[600])),
+                    const Icon(Icons.calendar_today, size: 14, color: Colors.grey),
+                    const SizedBox(width: 6),
+                    Text(session['created_at'].toString().split('T')[0], style: const TextStyle(fontSize: 12)),
                   ],
                 ),
               ],
             ),
-            trailing: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: urgencyColor.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                session['urgency'],
-                style: TextStyle(color: urgencyColor, fontWeight: FontWeight.bold, fontSize: 12),
-              ),
-            ),
           ),
-          const Divider(height: 1),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+            padding: const EdgeInsets.fromLTRB(15, 0, 15, 15),
             child: Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _viewStudentProfile(session),
-                    icon: const Icon(Icons.person_search, size: 18),
-                    label: const Text("View History"),
-                    style: OutlinedButton.styleFrom(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
+                  child: TextButton(
+                    onPressed: () => _completeSession(session['session_id']),
+                    child: const Text("Mark Done", style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
                 Expanded(
+                  flex: 2,
                   child: ElevatedButton.icon(
                     onPressed: () {
-                      // Backend Logic: Update session status to 'In Progress'
+                      // Logic to trigger Video Call
                     },
-                    icon: const Icon(Icons.videocam, size: 18),
-                    label: const Text("Start Session"),
+                    icon: const Icon(Icons.videocam_rounded, size: 20),
+                    label: const Text("Join Session", style: TextStyle(fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF0047AB),
                       foregroundColor: Colors.white,
+                      elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                   ),
                 ),
@@ -177,52 +210,6 @@ class _SessionsScreenState extends State<SessionsScreen> {
           )
         ],
       ),
-    );
-  }
-
-  void _viewStudentProfile(Map<String, dynamic> session) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
-      builder: (context) {
-        return Container(
-          padding: const EdgeInsets.all(25),
-          height: 350,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(radius: 30, backgroundImage: NetworkImage(session['image'])),
-                  const SizedBox(width: 15),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(session['studentName'], style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                      Text("ID: ${session['studentId']}", style: const TextStyle(color: Colors.grey)),
-                    ],
-                  )
-                ],
-              ),
-              const SizedBox(height: 20),
-              const Text("Clinical Notes / Context", style: TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 10),
-              const Text(
-                "Student has reported increased anxiety regarding final year projects. Previously had 2 sessions in Jan 2026. Prefers evening calls.",
-                style: TextStyle(color: Colors.black87),
-              ),
-              const Spacer(),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text("Close Preview"),
-                ),
-              )
-            ],
-          ),
-        );
-      },
     );
   }
 }

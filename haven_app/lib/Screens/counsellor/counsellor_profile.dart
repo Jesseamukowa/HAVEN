@@ -18,7 +18,7 @@ class CounselorProfileScreen extends StatelessWidget {
           IconButton(
             icon: const Icon(Icons.edit_rounded),
             onPressed: () {
-              // TODO: Edit profile
+              // TODO: Implement Edit profile
             },
           ),
         ],
@@ -35,7 +35,14 @@ class CounselorProfileScreen extends StatelessWidget {
                   radius: 60,
                   backgroundColor: AppTheme.primaryBlue,
                   child: user.profileImageUrl != null
-                      ? null
+                      ? ClipOval(
+                    child: Image.network(
+                      user.profileImageUrl!,
+                      width: 120,
+                      height: 120,
+                      fit: BoxFit.cover,
+                    ),
+                  )
                       : const Icon(
                     Icons.person,
                     size: 60,
@@ -68,7 +75,9 @@ class CounselorProfileScreen extends StatelessWidget {
 
             Text(
               'Dr. ${user.fullName}',
-              style: Theme.of(context).textTheme.headlineMedium,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
             ),
 
             const SizedBox(height: 4),
@@ -84,7 +93,7 @@ class CounselorProfileScreen extends StatelessWidget {
                   ),
                   const SizedBox(width: 4),
                   Text(
-                    'Verified Counselor',
+                    'Verified Counsellor',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppTheme.accentGreen,
                       fontWeight: FontWeight.w600,
@@ -116,12 +125,12 @@ class CounselorProfileScreen extends StatelessWidget {
                 value: user.specialization!,
               ),
 
-            if (user.bio != null)
+            if (user.bio != null && user.bio!.isNotEmpty)
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppTheme.lightGray,
+                  color: AppTheme.lightGray.withOpacity(0.5),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Column(
@@ -157,56 +166,36 @@ class CounselorProfileScreen extends StatelessWidget {
                   _ActionButton(
                     icon: Icons.schedule_rounded,
                     title: 'Manage Availability',
-                    onTap: () {
-                      // TODO: Manage availability
-                    },
+                    onTap: () {},
                   ),
                   _ActionButton(
                     icon: Icons.lock_reset_rounded,
                     title: 'Change Password',
-                    onTap: () {
-                      // TODO: Change password
-                    },
+                    onTap: () {},
                   ),
                   _ActionButton(
                     icon: Icons.notifications_rounded,
                     title: 'Notification Settings',
-                    onTap: () {
-                      // TODO: Notification settings
-                    },
-                  ),
-                  _ActionButton(
-                    icon: Icons.privacy_tip_rounded,
-                    title: 'Privacy & Security',
-                    onTap: () {
-                      // TODO: Privacy settings
-                    },
+                    onTap: () {},
                   ),
                   _ActionButton(
                     icon: Icons.help_rounded,
                     title: 'Help & Support',
-                    onTap: () {
-                      // TODO: Help
-                    },
+                    onTap: () {},
                   ),
-                  _ActionButton(
-                    icon: Icons.info_rounded,
-                    title: 'About Haven',
-                    onTap: () {
-                      // TODO: About
-                    },
-                  ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 24),
+
+                  // Fixed Logout Button
                   SizedBox(
                     width: double.infinity,
+                    height: 50,
                     child: OutlinedButton(
                       onPressed: () async {
                         final shouldLogout = await showDialog<bool>(
                           context: context,
                           builder: (context) => AlertDialog(
                             title: const Text('Logout'),
-                            content:
-                            const Text('Are you sure you want to logout?'),
+                            content: const Text('Are you sure you want to logout?'),
                             actions: [
                               TextButton(
                                 onPressed: () => Navigator.pop(context, false),
@@ -216,6 +205,7 @@ class CounselorProfileScreen extends StatelessWidget {
                                 onPressed: () => Navigator.pop(context, true),
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppTheme.accentRed,
+                                  foregroundColor: Colors.white,
                                 ),
                                 child: const Text('Logout'),
                               ),
@@ -228,27 +218,43 @@ class CounselorProfileScreen extends StatelessWidget {
                             context,
                             listen: false,
                           );
+
                           await authService.signOut();
+
+                          if (context.mounted) {
+                            Navigator.pushNamedAndRemoveUntil(
+                              context,
+                              '/login',
+                                  (route) => false,
+                            );
+                          }
                         }
                       },
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppTheme.accentRed,
-                        side: const BorderSide(color: AppTheme.accentRed),
+                        side: const BorderSide(color: AppTheme.accentRed, width: 1.5),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                      child: const Text('Logout'),
+                      child: const Text(
+                        'Logout',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-
-            const SizedBox(height: 24),
+            const SizedBox(height: 40),
           ],
         ),
       ),
     );
   }
 }
+
+// --- HELPER WIDGETS (The missing pieces) ---
 
 class _InfoCard extends StatelessWidget {
   final IconData icon;
@@ -267,25 +273,31 @@ class _InfoCard extends StatelessWidget {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.lightGray,
+        color: AppTheme.lightGray.withOpacity(0.5),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         children: [
           Icon(icon, color: AppTheme.primaryBlue),
           const SizedBox(width: 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              Text(
-                value,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppTheme.mediumText,
+                  ),
+                ),
+                Text(
+                  value,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -308,13 +320,16 @@ class _ActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       leading: Icon(icon, color: AppTheme.primaryBlue),
-      title: Text(title),
-      trailing: const Icon(Icons.chevron_right_rounded),
+      title: Text(
+        title,
+        style: const TextStyle(fontWeight: FontWeight.w500),
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded, color: AppTheme.mediumText),
       onTap: onTap,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
     );
   }
 }

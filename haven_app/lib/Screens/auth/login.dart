@@ -25,35 +25,36 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  // Updated with BYPASS logic inside the proper class scope
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
     try {
-      // --- BYPASS START ---
-      // We simulate a network delay then jump straight to the dashboard
-      await Future.delayed(const Duration(milliseconds: 800));
-
-      if (mounted) {
-        // Ensure '/home' is defined in your main.dart routes
-        Navigator.of(context).pushReplacementNamed('/home');
-      }
-      // --- BYPASS END ---
-
-      /* // REAL FASTAPI LOGIC (Commented out for now)
       final authService = Provider.of<AuthService>(context, listen: false);
-      final userId = await authService.signInWithEmail(
+
+      // 1. Call the backend - returns a Map containing access_token, role, etc.
+      final userData = await authService.signInWithEmail(
         email: _emailController.text.trim(),
         password: _passwordController.text,
       );
-      if (userId != null && mounted) {
-        Navigator.of(context).pushReplacementNamed('/home');
+
+      if (userData != null && mounted) {
+        // 2. ROLE-BASED NAVIGATION
+        // Extract the role from the FastAPI response
+        String role = userData['role'];
+
+        if (role == 'counsellor') {
+          // Navigates to the Counsellor/Moderation Dashboard
+          Navigator.of(context).pushReplacementNamed('/counsellor_home');
+        } else {
+          // Navigates to the Student/Community Dashboard
+          Navigator.of(context).pushReplacementNamed('/home');
+        }
       }
-      */
     } catch (e) {
       if (mounted) {
+        // Remove the "Exception:" prefix from backend error messages
         String errorMessage = e.toString().replaceAll('Exception: ', '');
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -152,7 +153,4 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
-
-  // Placeholder for forgot password
-  void _showForgotPasswordDialog() {}
 }
